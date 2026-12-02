@@ -1,25 +1,65 @@
 #include "mainwindow.h"
 #include "EditorTab.h"
+#include "QuickOpenDialog.h"
 #include "TerminalPanel.h"
 #include "Theme.h"
 #include <QAction>
+#include <QCloseEvent>
 #include <QDir>
 #include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFileSystemModel>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTimer>
 #include <QToolBar>
 #include <QTreeView>
+#include <QUrl>
 #include <QVBoxLayout>
+
+namespace {
+const QString kRecentFilesKey = QStringLiteral("recent/files");
+const QString kRecentFoldersKey = QStringLiteral("recent/folders");
+constexpr int kMaxRecentEntries = 10;
+
+QStringList loadRecent(const QString &key)
+{
+    return QSettings().value(key).toStringList();
+}
+
+void storeRecent(const QString &key, const QStringList &list)
+{
+    QSettings().setValue(key, list);
+}
+
+bool hasLocalFilePaths(const QMimeData *mimeData)
+{
+    if (!mimeData || !mimeData->hasUrls())
+        return false;
+
+    const auto urls = mimeData->urls();
+    for (const QUrl &url : urls) {
+        if (url.isLocalFile())
+            return true;
+    }
+    return false;
+}
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -32,12 +72,112 @@ MainWindow::MainWindow(QWidget *parent)
 
     setWindowTitle("FileExplorer IDE");
     resize(1249, 757);
+
+    restoreSettings();
 }
 
 MainWindow::~MainWindow() = default;
 
+void MainWindow::restoreSettings()
+{
+    QSettings settings;
+
+    const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
+    if (!geometry.isEmpty())
+        restoreGeometry(geometry);
+
+    const QByteArray state = settings.value(QStringLiteral("window/state")).toByteArray();
+    if (!state.isEmpty())
+        restoreState(state);
+
+    const QVariantList sizes = settings.value(QStringLiteral("window/splitter")).toList();
+    if (sizes.size() == 2)
+        splitter->setSizes({sizes.at(0).toInt(), sizes.at(1).toInt()});
+}
+
+void MainWindow::saveSettings()
+{
+    QSettings settings;
+
+    settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
+    settings.setValue(QStringLiteral("window/state"), saveState());
+
+    QVariantList sizes;
+    const auto current = splitter->sizes();
+    for (int size : current)
+        sizes << size;
+    settings.setValue(QStringLiteral("window/splitter"), sizes);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveSettings();
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (hasLocalFilePaths(event->mimeData()))
+        event->acceptProposedAction();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (hasLocalFilePaths(event->mimeData()))
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    if (!hasLocalFilePaths(event->mimeData()))
+        return;
+
+    QString folder;
+    QStringList files;
+
+    const auto urls = event->mimeData()->urls();
+    for (const QUrl &url : urls) {
+        if (!url.isLocalFile())
+            continue;
+
+        const QString path = url.toLocalFile();
+        if (folder.isEmpty() && QFileInfo(path).isDir())
+            folder = path;
+        else if (QFileInfo(path).isFile())
+            files << path;
+    }
+
+    if (!folder.isEmpty())
+        openFolder(folder);
+
+    int opened = 0;
+    for (const QString &path : files) {
+        if (opened >= 10)
+            break;
+        openFile(path);
+        ++opened;
+    }
+
+    event->acceptProposedAction();
+}
+
 void MainWindow::buildLayout()
 {
+    openFolderAction = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon),
+                                   tr("Open &Folder"), this);
+    openFolderAction->setObjectName("openFolderAction");
+    openFolderAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+    connect(openFolderAction, &QAction::triggered,
+            this, &MainWindow::onOpenFolderTriggered);
+
+    closeFolderAction = new QAction(tr("Close F&older"), this);
+    closeFolderAction->setObjectName("closeFolderAction");
+    closeFolderAction->setEnabled(false);
+    connect(closeFolderAction, &QAction::triggered, this, &MainWindow::closeFolder);
+
+    const QString openFolderShortcut =
+        openFolderAction->shortcut().toString(QKeySequence::NativeText);
+
     // --- Left: file tree in a dock ---
     filesDock = new QDockWidget(tr("Files"), this);
     filesDock->setObjectName("filesDock");
@@ -52,7 +192,8 @@ void MainWindow::buildLayout()
     hintTitle->setObjectName("hintTitle");
     hintTitle->setAlignment(Qt::AlignCenter);
 
-    QLabel *hintSub = new QLabel(tr("File  →  Open Folder\nCtrl+Shift+O"), hintPage);
+    QLabel *hintSub = new QLabel(tr("File  →  Open Folder\n%1").arg(openFolderShortcut),
+                                  hintPage);
     hintSub->setObjectName("hintSub");
     hintSub->setAlignment(Qt::AlignCenter);
 
@@ -103,11 +244,7 @@ void MainWindow::buildLayout()
 
     setCentralWidget(splitter);
 
-    openFolderAction = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon),
-                                   tr("Open &Folder"), this);
-    openFolderAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
-    connect(openFolderAction, &QAction::triggered,
-            this, &MainWindow::onOpenFolderTriggered);
+    setAcceptDrops(true);
 
     QToolBar *toolbar = addToolBar(tr("Main"));
     toolbar->setObjectName("mainToolbar");
@@ -116,7 +253,8 @@ void MainWindow::buildLayout()
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toolbar->addAction(openFolderAction);
 
-    statusBar()->showMessage(tr("No folder open — File → Open Folder (Ctrl+Shift+O)"));
+    statusBar()->showMessage(
+        tr("No folder open — File → Open Folder (%1)").arg(openFolderShortcut));
 }
 
 void MainWindow::buildMenus()
@@ -131,9 +269,19 @@ void MainWindow::buildMenus()
     openFile->setShortcut(QKeySequence(tr("Ctrl+O")));
     connect(openFile, &QAction::triggered, this, &MainWindow::onOpenFileTriggered);
 
+    QAction *quickOpen = fileMenu->addAction(tr("&Quick Open"));
+    quickOpen->setObjectName("quickOpenAction");
+    quickOpen->setShortcut(QKeySequence(tr("Ctrl+P")));
+    connect(quickOpen, &QAction::triggered, this, &MainWindow::quickOpen);
+
 
     fileMenu->addAction(openFolderAction);
+    fileMenu->addAction(closeFolderAction);
 
+    recentFilesMenu = fileMenu->addMenu(tr("Recent &Files"));
+    recentFilesMenu->setObjectName("recentFilesMenu");
+    recentFoldersMenu = fileMenu->addMenu(tr("Recent &Folders"));
+    recentFoldersMenu->setObjectName("recentFoldersMenu");
 
     fileMenu->addSeparator();
 
@@ -154,19 +302,111 @@ void MainWindow::buildMenus()
     // --- View menu: toggles the file tree dock ---
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->addAction(filesDock->toggleViewAction());
+
+    rebuildRecentMenus();
+}
+
+void MainWindow::scheduleRecentMenuRebuild()
+{
+    QTimer::singleShot(0, this, &MainWindow::rebuildRecentMenus);
+}
+
+void MainWindow::rebuildRecentMenus()
+{
+    const QStringList files = loadRecent(kRecentFilesKey);
+    recentFilesMenu->clear();
+    for (const QString &path : files) {
+        QAction *action = recentFilesMenu->addAction(path);
+        connect(action, &QAction::triggered, this, [this, path]() { openFile(path); });
+    }
+    if (!files.isEmpty()) {
+        recentFilesMenu->addSeparator();
+        QAction *clear = recentFilesMenu->addAction(tr("Clear"));
+        connect(clear, &QAction::triggered, this, [this]() {
+            storeRecent(kRecentFilesKey, {});
+            scheduleRecentMenuRebuild();
+        });
+    }
+    recentFilesMenu->setEnabled(!files.isEmpty());
+
+    const QStringList folders = loadRecent(kRecentFoldersKey);
+    recentFoldersMenu->clear();
+    for (const QString &path : folders) {
+        QAction *action = recentFoldersMenu->addAction(path);
+        connect(action, &QAction::triggered, this, [this, path]() { openFolder(path); });
+    }
+    if (!folders.isEmpty()) {
+        recentFoldersMenu->addSeparator();
+        QAction *clear = recentFoldersMenu->addAction(tr("Clear"));
+        connect(clear, &QAction::triggered, this, [this]() {
+            storeRecent(kRecentFoldersKey, {});
+            scheduleRecentMenuRebuild();
+        });
+    }
+    recentFoldersMenu->setEnabled(!folders.isEmpty());
+}
+
+void MainWindow::rememberFile(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+
+    QStringList list = loadRecent(kRecentFilesKey);
+    list.removeAll(path);
+    list.prepend(path);
+    while (list.size() > kMaxRecentEntries)
+        list.removeLast();
+
+    storeRecent(kRecentFilesKey, list);
+    scheduleRecentMenuRebuild();
+}
+
+void MainWindow::rememberFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+
+    QStringList list = loadRecent(kRecentFoldersKey);
+    list.removeAll(path);
+    list.prepend(path);
+    while (list.size() > kMaxRecentEntries)
+        list.removeLast();
+
+    storeRecent(kRecentFoldersKey, list);
+    scheduleRecentMenuRebuild();
+}
+
+void MainWindow::openFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+
+    explorer.setupDirectoryView(treeView, path);
+    treeStack->setCurrentIndex(1);
+    currentFolder = path;
+    closeFolderAction->setEnabled(true);
+    terminalPane->setWorkingDirectory(path);
+    rememberFolder(path);
+    statusBar()->showMessage(tr("Opened %1").arg(path), 3000);
+}
+
+void MainWindow::closeFolder()
+{
+    if (currentFolder.isEmpty())
+        return;
+
+    currentFolder.clear();
+    closeFolderAction->setEnabled(false);
+    explorer.clearView(treeView);
+    treeStack->setCurrentIndex(0);
+    statusBar()->showMessage(tr("Folder closed"), 3000);
 }
 
 void MainWindow::onOpenFolderTriggered()
 {
     const QString directory = QFileDialog::getExistingDirectory(
         this, tr("Open Folder"), QDir::homePath());
-    if (directory.isEmpty())
-        return;
-
-    explorer.setupDirectoryView(treeView, directory);
-    treeStack->setCurrentIndex(1);
-    terminalPane->setWorkingDirectory(directory);
-    statusBar()->showMessage(tr("Opened %1").arg(directory), 3000);
+    openFolder(directory);
 }
 
 EditorTab *MainWindow::currentTab() const
@@ -189,6 +429,7 @@ void MainWindow::openFile(const QString &path)
         auto *tab = qobject_cast<EditorTab *>(tabWidget->widget(i));
         if (tab && tab->filePath() == path) {
             tabWidget->setCurrentIndex(i);
+            rememberFile(path);
             return;
         }
     }
@@ -206,6 +447,7 @@ void MainWindow::openFile(const QString &path)
     const int index = tabWidget->addTab(tab, tab->displayName());
     tabWidget->setTabToolTip(index, path);
     tabWidget->setCurrentIndex(index);
+    rememberFile(path);
     statusBar()->showMessage(tr("Opened %1").arg(path), 3000);
 }
 
@@ -250,19 +492,37 @@ void MainWindow::onOpenFileTriggered()
     openFile(path);
 }
 
+void MainWindow::quickOpen()
+{
+    if (currentFolder.isEmpty()) {
+        statusBar()->showMessage(tr("Open a folder before searching files"), 3000);
+        return;
+    }
+
+    QuickOpenDialog dialog(currentFolder, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString path = dialog.selectedPath();
+    if (!path.isEmpty())
+        openFile(path);
+}
+
 void MainWindow::onSaveTriggered()
 {
-    if (auto *tab = currentTab())
-        tab->save();
-    else
+    if (auto *tab = currentTab()) {
+        if (tab->save())
+            rememberFile(tab->filePath());
+    } else
         statusBar()->showMessage(tr("No file open"), 3000);
 }
 
 void MainWindow::onSaveAsTriggered()
 {
-    if (auto *tab = currentTab())
-        tab->saveAs();
-    else
+    if (auto *tab = currentTab()) {
+        if (tab->saveAs())
+            rememberFile(tab->filePath());
+    } else
         statusBar()->showMessage(tr("No file open"), 3000);
 }
 
@@ -282,6 +542,8 @@ void MainWindow::onCloseTabRequested(int index)
             return;
         if (choice == QMessageBox::Save && !tab->save())
             return;
+        if (choice == QMessageBox::Save)
+            rememberFile(tab->filePath());
     }
 
     tabWidget->removeTab(index);

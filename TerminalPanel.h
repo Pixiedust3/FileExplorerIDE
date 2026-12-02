@@ -15,6 +15,7 @@ public:
 
     void startShell(const QString &workingDirectory);
     void setWorkingDirectory(const QString &path);
+    void executeCommand(const QString &command);
     bool isRunning() const;
 
 signals:
@@ -45,10 +46,12 @@ private:
     void setInput(const QString &text);
     void processPending();
     void showStartupHint();
+    void flushQueuedCommand();
 
     QProcess *shell_;
     QString workingDirectory_;
     QString pendingOutput_;
+    QString queuedCommand_;
     QStringList history_;
     int historyIndex_ = -1;
     int inputStart_ = 0;

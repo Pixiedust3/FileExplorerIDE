@@ -82,6 +82,7 @@ TerminalPanel::TerminalPanel(QWidget *parent)
     setLineWrapMode(QPlainTextEdit::NoWrap);
     setUndoRedoEnabled(false);
     setMaximumBlockCount(20000);
+    setAcceptDrops(false);
 
     setStyleSheet(QStringLiteral(
         "QPlainTextEdit { background-color: %1; color: %2; selection-background-color: %3; }")
@@ -157,16 +158,46 @@ void TerminalPanel::setWorkingDirectory(const QString &path)
     runCommand(QStringLiteral("cd -- ") + shellQuote(path));
 }
 
+void TerminalPanel::executeCommand(const QString &command)
+{
+    const QString trimmed = command.trimmed();
+    if (trimmed.isEmpty())
+        return;
+
+    queuedCommand_ = trimmed;
+
+    if (!isRunning()) {
+        startShell(workingDirectory_.isEmpty() ? QDir::homePath() : workingDirectory_);
+        return;
+    }
+
+    flushQueuedCommand();
+}
+
+void TerminalPanel::flushQueuedCommand()
+{
+    if (queuedCommand_.isEmpty() || !isRunning() || awaitingOutput_)
+        return;
+
+    const QString command = queuedCommand_;
+    queuedCommand_.clear();
+
+    setInput(command);
+    submitLine();
+}
+
 void TerminalPanel::onStarted()
 {
     appendText(QStringLiteral("Shell started in %1\n\n").arg(workingDirectory_));
     awaitingOutput_ = false;
     printPrompt(workingDirectory_);
+    flushQueuedCommand();
 }
 
 void TerminalPanel::onErrorOccurred(QProcess::ProcessError error)
 {
     if (error == QProcess::FailedToStart) {
+        queuedCommand_.clear();
         appendText(QStringLiteral("Failed to start bash. Check that bash is installed.\n"));
         inputStart_ = document()->characterCount() - 1;
     }
@@ -174,6 +205,8 @@ void TerminalPanel::onErrorOccurred(QProcess::ProcessError error)
 
 void TerminalPanel::onFinished(int exitCode, QProcess::ExitStatus status)
 {
+    queuedCommand_.clear();
+
     if (!pendingOutput_.isEmpty()) {
         appendText(pendingOutput_);
         pendingOutput_.clear();
@@ -235,6 +268,7 @@ void TerminalPanel::processPending()
 
     awaitingOutput_ = false;
     printPrompt(cwd.isEmpty() ? workingDirectory_ : cwd);
+    flushQueuedCommand();
 }
 
 void TerminalPanel::printPrompt(const QString &cwd)
