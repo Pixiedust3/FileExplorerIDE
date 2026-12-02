@@ -236,6 +236,11 @@ void MainWindow::buildLayout()
     connect(openFolderAction, &QAction::triggered,
             this, &MainWindow::onOpenFolderTriggered);
 
+    closeFolderAction = new QAction(tr("Close F&older"), this);
+    closeFolderAction->setObjectName("closeFolderAction");
+    closeFolderAction->setEnabled(false);
+    connect(closeFolderAction, &QAction::triggered, this, &MainWindow::closeFolder);
+
     QToolBar *toolbar = addToolBar(tr("Main"));
     toolbar->setObjectName("mainToolbar");
     toolbar->setMovable(false);
@@ -265,6 +270,7 @@ void MainWindow::buildMenus()
 
 
     fileMenu->addAction(openFolderAction);
+    fileMenu->addAction(closeFolderAction);
 
     recentFilesMenu = fileMenu->addMenu(tr("Recent &Files"));
     recentFilesMenu->setObjectName("recentFilesMenu");
@@ -372,9 +378,22 @@ void MainWindow::openFolder(const QString &path)
     explorer.setupDirectoryView(treeView, path);
     treeStack->setCurrentIndex(1);
     currentFolder = path;
+    closeFolderAction->setEnabled(true);
     terminalPane->setWorkingDirectory(path);
     rememberFolder(path);
     statusBar()->showMessage(tr("Opened %1").arg(path), 3000);
+}
+
+void MainWindow::closeFolder()
+{
+    if (currentFolder.isEmpty())
+        return;
+
+    currentFolder.clear();
+    closeFolderAction->setEnabled(false);
+    explorer.clearView(treeView);
+    treeStack->setCurrentIndex(0);
+    statusBar()->showMessage(tr("Folder closed"), 3000);
 }
 
 void MainWindow::onOpenFolderTriggered()

@@ -27,6 +27,8 @@ public:
 
     void openFolder(const QString &path);
     void openFile(const QString &path);
+    void closeFolder();
+    void quickOpen();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -51,6 +53,7 @@ private:
     QString currentFolder;
 
     QAction *openFolderAction = nullptr;
+    QAction *closeFolderAction = nullptr;
     QMenu        *recentFilesMenu   = nullptr;
     QMenu        *recentFoldersMenu = nullptr;
     QDockWidget    *filesDock    = nullptr;
@@ -69,7 +72,6 @@ private slots:
     void onCloseTabRequested(int index);
     void onCurrentTabChanged(int index);
     void onFileDoubleClicked(const QModelIndex &index);
-    void quickOpen();
 
 
 };
