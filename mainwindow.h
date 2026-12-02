@@ -21,15 +21,18 @@ public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
 
+    void openFolder(const QString &path);
+    void openFile(const QString &path);
+
 private:
     void buildLayout();
     void buildMenus();
 
     EditorTab *currentTab() const;
-    void openFile(const QString &path);
     void refreshTabTitle(EditorTab *tab);
     void updateWindowTitle();
     FileExplorer explorer;
+    QString currentFolder;
 
     QAction *openFolderAction = nullptr;
     QDockWidget    *filesDock    = nullptr;

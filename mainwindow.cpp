@@ -156,17 +156,23 @@ void MainWindow::buildMenus()
     viewMenu->addAction(filesDock->toggleViewAction());
 }
 
+void MainWindow::openFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return;
+
+    explorer.setupDirectoryView(treeView, path);
+    treeStack->setCurrentIndex(1);
+    currentFolder = path;
+    terminalPane->setWorkingDirectory(path);
+    statusBar()->showMessage(tr("Opened %1").arg(path), 3000);
+}
+
 void MainWindow::onOpenFolderTriggered()
 {
     const QString directory = QFileDialog::getExistingDirectory(
         this, tr("Open Folder"), QDir::homePath());
-    if (directory.isEmpty())
-        return;
-
-    explorer.setupDirectoryView(treeView, directory);
-    treeStack->setCurrentIndex(1);
-    terminalPane->setWorkingDirectory(directory);
-    statusBar()->showMessage(tr("Opened %1").arg(directory), 3000);
+    openFolder(directory);
 }
 
 EditorTab *MainWindow::currentTab() const
