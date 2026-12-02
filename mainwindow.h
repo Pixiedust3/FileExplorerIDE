@@ -63,6 +63,7 @@ private slots:
     void onCloseTabRequested(int index);
     void onCurrentTabChanged(int index);
     void onFileDoubleClicked(const QModelIndex &index);
+    void quickOpen();
 
 
 };

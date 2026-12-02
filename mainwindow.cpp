@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "EditorTab.h"
+#include "QuickOpenDialog.h"
 #include "TerminalPanel.h"
 #include "Theme.h"
 #include <QAction>
@@ -189,6 +190,11 @@ void MainWindow::buildMenus()
     QAction *openFile = fileMenu->addAction(tr("&Open File"));
     openFile->setShortcut(QKeySequence(tr("Ctrl+O")));
     connect(openFile, &QAction::triggered, this, &MainWindow::onOpenFileTriggered);
+
+    QAction *quickOpen = fileMenu->addAction(tr("&Quick Open"));
+    quickOpen->setObjectName("quickOpenAction");
+    quickOpen->setShortcut(QKeySequence(tr("Ctrl+P")));
+    connect(quickOpen, &QAction::triggered, this, &MainWindow::quickOpen);
 
 
     fileMenu->addAction(openFolderAction);
@@ -392,6 +398,22 @@ void MainWindow::onOpenFileTriggered()
         return;
 
     openFile(path);
+}
+
+void MainWindow::quickOpen()
+{
+    if (currentFolder.isEmpty()) {
+        statusBar()->showMessage(tr("Open a folder before searching files"), 3000);
+        return;
+    }
+
+    QuickOpenDialog dialog(currentFolder, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString path = dialog.selectedPath();
+    if (!path.isEmpty())
+        openFile(path);
 }
 
 void MainWindow::onSaveTriggered()
