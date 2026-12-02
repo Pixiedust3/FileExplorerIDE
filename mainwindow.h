@@ -6,6 +6,7 @@
 #include "FileExplorer.h"
 
 class QDockWidget;
+class QMenu;
 class QSplitter;
 class QStackedWidget;
 class QTabWidget;
@@ -32,6 +33,10 @@ private:
     void buildMenus();
     void restoreSettings();
     void saveSettings();
+    void rebuildRecentMenus();
+    void scheduleRecentMenuRebuild();
+    void rememberFile(const QString &path);
+    void rememberFolder(const QString &path);
 
     EditorTab *currentTab() const;
     void refreshTabTitle(EditorTab *tab);
@@ -40,6 +45,8 @@ private:
     QString currentFolder;
 
     QAction *openFolderAction = nullptr;
+    QMenu        *recentFilesMenu   = nullptr;
+    QMenu        *recentFoldersMenu = nullptr;
     QDockWidget    *filesDock    = nullptr;
     QTreeView      *treeView     = nullptr;
     QStackedWidget *treeStack    = nullptr;
