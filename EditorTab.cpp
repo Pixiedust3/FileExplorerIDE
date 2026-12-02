@@ -16,6 +16,7 @@ EditorTab::EditorTab(QWidget *parent)
     setFont(font);
     setTabStopDistance(4 * fontMetrics().horizontalAdvance(' '));
     setLineWrapMode(QPlainTextEdit::NoWrap);
+    setAcceptDrops(false);
 
     setStyleSheet(QStringLiteral(
                       "QPlainTextEdit { background-color: %1; color: %2; selection-background-color: %3; }")

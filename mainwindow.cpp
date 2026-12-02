@@ -7,13 +7,18 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFileSystemModel>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPlainTextEdit>
 #include <QSettings>
 #include <QSplitter>
@@ -24,6 +29,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeView>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -39,6 +45,19 @@ QStringList loadRecent(const QString &key)
 void storeRecent(const QString &key, const QStringList &list)
 {
     QSettings().setValue(key, list);
+}
+
+bool hasLocalFilePaths(const QMimeData *mimeData)
+{
+    if (!mimeData || !mimeData->hasUrls())
+        return false;
+
+    const auto urls = mimeData->urls();
+    for (const QUrl &url : urls) {
+        if (url.isLocalFile())
+            return true;
+    }
+    return false;
 }
 }
 
@@ -94,6 +113,52 @@ void MainWindow::closeEvent(QCloseEvent *event)
 {
     saveSettings();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (hasLocalFilePaths(event->mimeData()))
+        event->acceptProposedAction();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (hasLocalFilePaths(event->mimeData()))
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    if (!hasLocalFilePaths(event->mimeData()))
+        return;
+
+    QString folder;
+    QStringList files;
+
+    const auto urls = event->mimeData()->urls();
+    for (const QUrl &url : urls) {
+        if (!url.isLocalFile())
+            continue;
+
+        const QString path = url.toLocalFile();
+        if (folder.isEmpty() && QFileInfo(path).isDir())
+            folder = path;
+        else if (QFileInfo(path).isFile())
+            files << path;
+    }
+
+    if (!folder.isEmpty())
+        openFolder(folder);
+
+    int opened = 0;
+    for (const QString &path : files) {
+        if (opened >= 10)
+            break;
+        openFile(path);
+        ++opened;
+    }
+
+    event->acceptProposedAction();
 }
 
 void MainWindow::buildLayout()
@@ -162,6 +227,8 @@ void MainWindow::buildLayout()
     splitter->setSizes({540, 190});
 
     setCentralWidget(splitter);
+
+    setAcceptDrops(true);
 
     openFolderAction = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon),
                                    tr("Open &Folder"), this);

@@ -82,6 +82,7 @@ TerminalPanel::TerminalPanel(QWidget *parent)
     setLineWrapMode(QPlainTextEdit::NoWrap);
     setUndoRedoEnabled(false);
     setMaximumBlockCount(20000);
+    setAcceptDrops(false);
 
     setStyleSheet(QStringLiteral(
         "QPlainTextEdit { background-color: %1; color: %2; selection-background-color: %3; }")
