@@ -3,6 +3,7 @@
 #include "TerminalPanel.h"
 #include "Theme.h"
 #include <QAction>
+#include <QCloseEvent>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -12,6 +13,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -32,9 +34,48 @@ MainWindow::MainWindow(QWidget *parent)
 
     setWindowTitle("FileExplorer IDE");
     resize(1249, 757);
+
+    restoreSettings();
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::restoreSettings()
+{
+    QSettings settings;
+
+    const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
+    if (!geometry.isEmpty())
+        restoreGeometry(geometry);
+
+    const QByteArray state = settings.value(QStringLiteral("window/state")).toByteArray();
+    if (!state.isEmpty())
+        restoreState(state);
+
+    const QVariantList sizes = settings.value(QStringLiteral("window/splitter")).toList();
+    if (sizes.size() == 2)
+        splitter->setSizes({sizes.at(0).toInt(), sizes.at(1).toInt()});
+}
+
+void MainWindow::saveSettings()
+{
+    QSettings settings;
+
+    settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
+    settings.setValue(QStringLiteral("window/state"), saveState());
+
+    QVariantList sizes;
+    const auto current = splitter->sizes();
+    for (int size : current)
+        sizes << size;
+    settings.setValue(QStringLiteral("window/splitter"), sizes);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveSettings();
+    QMainWindow::closeEvent(event);
+}
 
 void MainWindow::buildLayout()
 {

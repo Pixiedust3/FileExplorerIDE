@@ -24,9 +24,14 @@ public:
     void openFolder(const QString &path);
     void openFile(const QString &path);
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     void buildLayout();
     void buildMenus();
+    void restoreSettings();
+    void saveSettings();
 
     EditorTab *currentTab() const;
     void refreshTabTitle(EditorTab *tab);
