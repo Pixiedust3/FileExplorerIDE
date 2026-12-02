@@ -163,6 +163,21 @@ void MainWindow::dropEvent(QDropEvent *event)
 
 void MainWindow::buildLayout()
 {
+    openFolderAction = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon),
+                                   tr("Open &Folder"), this);
+    openFolderAction->setObjectName("openFolderAction");
+    openFolderAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+    connect(openFolderAction, &QAction::triggered,
+            this, &MainWindow::onOpenFolderTriggered);
+
+    closeFolderAction = new QAction(tr("Close F&older"), this);
+    closeFolderAction->setObjectName("closeFolderAction");
+    closeFolderAction->setEnabled(false);
+    connect(closeFolderAction, &QAction::triggered, this, &MainWindow::closeFolder);
+
+    const QString openFolderShortcut =
+        openFolderAction->shortcut().toString(QKeySequence::NativeText);
+
     // --- Left: file tree in a dock ---
     filesDock = new QDockWidget(tr("Files"), this);
     filesDock->setObjectName("filesDock");
@@ -177,7 +192,8 @@ void MainWindow::buildLayout()
     hintTitle->setObjectName("hintTitle");
     hintTitle->setAlignment(Qt::AlignCenter);
 
-    QLabel *hintSub = new QLabel(tr("File  →  Open Folder\nCtrl+Shift+O"), hintPage);
+    QLabel *hintSub = new QLabel(tr("File  →  Open Folder\n%1").arg(openFolderShortcut),
+                                  hintPage);
     hintSub->setObjectName("hintSub");
     hintSub->setAlignment(Qt::AlignCenter);
 
@@ -230,17 +246,6 @@ void MainWindow::buildLayout()
 
     setAcceptDrops(true);
 
-    openFolderAction = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon),
-                                   tr("Open &Folder"), this);
-    openFolderAction->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
-    connect(openFolderAction, &QAction::triggered,
-            this, &MainWindow::onOpenFolderTriggered);
-
-    closeFolderAction = new QAction(tr("Close F&older"), this);
-    closeFolderAction->setObjectName("closeFolderAction");
-    closeFolderAction->setEnabled(false);
-    connect(closeFolderAction, &QAction::triggered, this, &MainWindow::closeFolder);
-
     QToolBar *toolbar = addToolBar(tr("Main"));
     toolbar->setObjectName("mainToolbar");
     toolbar->setMovable(false);
@@ -248,7 +253,8 @@ void MainWindow::buildLayout()
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toolbar->addAction(openFolderAction);
 
-    statusBar()->showMessage(tr("No folder open — File → Open Folder (Ctrl+Shift+O)"));
+    statusBar()->showMessage(
+        tr("No folder open — File → Open Folder (%1)").arg(openFolderShortcut));
 }
 
 void MainWindow::buildMenus()
