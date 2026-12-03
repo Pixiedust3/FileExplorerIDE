@@ -23,6 +23,7 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
@@ -396,8 +397,12 @@ void MainWindow::closeFolder()
 
 void MainWindow::onOpenFolderTriggered()
 {
+    QString startDir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+    if (startDir.isEmpty() || !QDir(startDir).exists())
+        startDir = QDir::homePath();
+
     const QString directory = QFileDialog::getExistingDirectory(
-        this, tr("Open Folder"), QDir::homePath());
+        this, tr("Open Folder"), startDir);
     openFolder(directory);
 }
 
