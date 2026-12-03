@@ -27,7 +27,6 @@
 #include <QStyle>
 #include <QTabWidget>
 #include <QTimer>
-#include <QToolBar>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -245,13 +244,6 @@ void MainWindow::buildLayout()
     setCentralWidget(splitter);
 
     setAcceptDrops(true);
-
-    QToolBar *toolbar = addToolBar(tr("Main"));
-    toolbar->setObjectName("mainToolbar");
-    toolbar->setMovable(false);
-    toolbar->setFloatable(false);
-    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toolbar->addAction(openFolderAction);
 
     statusBar()->showMessage(
         tr("No folder open — File → Open Folder (%1)").arg(openFolderShortcut));
