@@ -2,7 +2,7 @@
 
 A simple desktop IDE for writing, saving, and running code from one window.
 
-![Demo](live.gif)
+![Demo](Demo.gif)
 
 Files open as plain text. There is no syntax coloring.
 
